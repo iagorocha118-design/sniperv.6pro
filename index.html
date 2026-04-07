@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SNIPER V6.3 NÍVEL PRO</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#08111f;color:#eef4ff}
+.wrap{max-width:1500px;margin:auto;padding:18px}
+.card{background:#0d1a30;border:1px solid #27425f;border-radius:16px;padding:16px;margin-bottom:16px}
+.hero{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.stats,.filters,.cards{display:grid;gap:12px}
+.stats{grid-template-columns:repeat(8,1fr)}
+.filters{grid-template-columns:2fr 1fr 1fr 1fr 1fr auto}
+.cards{grid-template-columns:repeat(auto-fit,minmax(390px,1fr))}
+button,input,select{padding:12px;border-radius:10px;border:1px solid #33506f;background:#12253e;color:#eef4ff}
+button{cursor:pointer;font-weight:700}
+.green{background:#34d399;color:#082316}
+.yellow{background:#fbbf24;color:#382100}
+.blue{background:#60a5fa;color:#08111f}
+.pill{display:inline-block;margin:4px 4px 0 0;padding:7px 10px;border-radius:10px;background:#102038;border:1px solid #35526f;font-size:12px}
+.small{font-size:13px;color:#9fb2d0}
+.title{font-size:42px;font-weight:900;margin:0 0 8px}
+.metric{font-size:36px;font-weight:900}
+.badge{display:inline-block;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.bv{background:#154634;color:#a6f0cc}.bo{background:#574517;color:#ffe494}.br{background:#592129;color:#ffb1b1}.by{background:#173b63;color:#b9d8ff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:1100px){.hero{grid-template-columns:1fr}.stats{grid-template-columns:repeat(4,1fr)}.filters{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.stats,.filters,.cards,.grid2{grid-template-columns:1fr}.title{font-size:32px}}
+</style>
+</head>
+<body><div class="wrap">
+<div class="hero">
+  <div class="card">
+    <div class="title">SNIPER V6.3 NÍVEL PRO</div>
+    <div class="small">Versão profissional com as melhorias pedidas: <b>pressão real calculada</b>, <b>detector de jogo morto</b>, <b>valor real</b>, <b>janela ideal</b>, <b>anti-time fraco</b> e <b>ligas escondidas prioritárias</b>.</div>
+    <div class="small" style="margin-top:8px">Regra principal mantida: <b>casa melhor perdendo</b>. O sistema reduz sinais, mas tenta deixar os que sobram mais limpos.</div>
+  </div>
+  <div class="card">
+    <div id="mode"><b>Inicializando...</b></div>
+    <button id="refresh" class="green" style="width:100%;margin-top:10px">Atualizar agora</button>
+    <button id="auto" class="blue" style="width:100%;margin-top:10px">Auto atualização: DESLIGADA</button>
+    <button id="sound" class="yellow" style="width:100%;margin-top:10px">Alerta sonoro: ALTO</button>
+    <div id="last" class="small" style="margin-top:12px">Aguardando primeira leitura...</div>
+    <div id="notice" class="small" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="card"><div class="small">Jogos filtrados</div><div id="mTotal" class="metric">0</div></div>
+  <div class="card"><div class="small">Elite</div><div id="mElite" class="metric">0</div></div>
+  <div class="card"><div class="small">Boa</div><div id="mBoa" class="metric">0</div></div>
+  <div class="card"><div class="small">Observar</div><div id="mObs" class="metric">0</div></div>
+  <div class="card"><div class="small">Bloqueado</div><div id="mBlock" class="metric">0</div></div>
+  <div class="card"><div class="small">Ligas escondidas</div><div id="mMinor" class="metric">0</div></div>
+  <div class="card"><div class="small">Stats reais</div><div id="mReal" class="metric">0</div></div>
+  <div class="card"><div class="small">Valor alto</div><div id="mValue" class="metric">0</div></div>
+</div>
+
+<div class="card filters">
+  <input id="search" placeholder="Buscar por liga ou time">
+  <select id="grade">
+    <option value="all">Todos os níveis</option>
+    <option>ELITE</option><option>BOA</option><option>OBSERVAR</option><option>BLOQUEADO</option>
+  </select>
+  <select id="minutes">
+    <option value="all">Todos os minutos</option>
+    <option value="30-45">30-45</option>
+    <option value="46-60">46-60</option>
+    <option value="61-70">61-70</option>
+    <option value="71-80">71-80</option>
+  </select>
+  <select id="sort">
+    <option value="value">Valor desc</option>
+    <option value="rank">Ranking desc</option>
+    <option value="minute">Minuto desc</option>
+    <option value="league">Liga A-Z</option>
+    <option value="minor">Ligas escondidas primeiro</option>
+  </select>
+  <select id="minorOnly">
+    <option value="all">Todas as ligas</option>
+    <option value="minor">Só ligas escondidas</option>
+  </select>
+  <button id="clear">Limpar</button>
+</div>
+
+<div id="cards" class="cards"></div>
+
+<script>
+const CFG={refresh:15000,sound:'s63sound',auto:'s63auto'};
+let games=[], sound=localStorage.getItem(CFG.sound)!=='off', auto=localStorage.getItem(CFG.auto)==='on';
+const $=id=>document.getElementById(id), n=v=>Number(v)||0, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+const PRIORITY_LEAGUES = [
+  'australia','a-league','belgium','belgica','netherlands','holanda','eredivisie',
+  'league one','league two','scotland','sweden','norway','japan','korea',
+  'switzerland','austria','denmark','finland','iceland','croatia','poland',
+  'serbia','slovakia','slovenia','romania','hungary','segunda rfef','tercera',
+  'regional','reserve','u21','u23','australia victoria','npl'
+];
+
+function isMinorLeague(league){
+  const s=String(league||'').toLowerCase();
+  return PRIORITY_LEAGUES.some(x=>s.includes(x));
+}
+function minuteOK(min,r){if(r==='all')return true;const[a,b]=r.split('-').map(Number);return min>=a&&min<=b}
+function badgeClass(s){return s==='ELITE'?'bv':s==='BOA'?'by':s==='OBSERVAR'?'bo':'br'}
+function beep(type='green'){
+  if(!sound) return;
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;
+    const c=new Ctx(), m=c.createGain(); m.gain.value=1.15; m.connect(c.destination);
+    const play=(f,s,d,v)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(m);g.gain.value=.001;o.start(c.currentTime+s);g.gain.exponentialRampToValueAtTime(v,c.currentTime+s+.01);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+s+d);o.stop(c.currentTime+s+d+.02);};
+    if(type==='green'){play(1180,0,.20,.20);play(1480,.10,.20,.18);play(1780,.20,.22,.16);}
+    else {play(900,0,.16,.13);play(1120,.10,.16,.11);}
+  }catch(e){}
+}
+
+function normalizeGame(g){
+  const stats = g.stats || {};
+  const goals = g.goals || {};
+  const scoreText = String(g.score || '');
+  let homeScore = Number(g.scoreHome), awayScore = Number(g.scoreAway);
+  if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) {
+    const parts = scoreText.split('-').map(v => Number(v));
+    if (parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+      homeScore = parts[0]; awayScore = parts[1];
+    } else {
+      homeScore = Number(goals.home) || 0; awayScore = Number(goals.away) || 0;
+    }
+  }
+  return {
+    ...g,
+    scoreHome: homeScore,
+    scoreAway: awayScore,
+    shotsHome: g.shotsHome ?? stats.shotsHome ?? 0,
+    shotsAway: g.shotsAway ?? stats.shotsAway ?? 0,
+    onTargetHome: g.onTargetHome ?? stats.onTargetHome ?? 0,
+    onTargetAway: g.onTargetAway ?? stats.onTargetAway ?? 0,
+    cornersHome: g.cornersHome ?? stats.cornersHome ?? 0,
+    cornersAway: g.cornersAway ?? stats.cornersAway ?? 0,
+    attacksHome: g.attacksHome ?? stats.attacksHome ?? stats.dangerHome ?? 0,
+    attacksAway: g.attacksAway ?? stats.attacksAway ?? stats.dangerAway ?? 0,
+    possessionHome: g.possessionHome ?? stats.posHome ?? 0,
+    possessionAway: g.possessionAway ?? stats.posAway ?? 0,
+    xgHome: g.xgHome ?? 0,
+    xgAway: g.xgAway ?? 0,
+    bigChancesHome: g.bigChancesHome ?? 0,
+    bigChancesAway: g.bigChancesAway ?? 0,
+    oddBtts: g.oddBtts ?? 2.05,
+    homeRank: g.homeRank ?? 99,
+    awayRank: g.awayRank ?? 99,
+    homePower: g.homePower ?? g.homeStrength ?? 50,
+    awayPower: g.awayPower ?? g.awayStrength ?? 50,
+    historyKnown: g.historyKnown ?? false,
+    homeScored5: g.homeScored5 ?? 0,
+    awayScored5: g.awayScored5 ?? 0,
+    homeBtts5: g.homeBtts5 ?? 0,
+    awayBtts5: g.awayBtts5 ?? 0,
+    statsReal: g.statsReal ?? false
+  };
+}
+
+function analyze(g){
+  g = normalizeGame(g);
+  const homeLosing = n(g.scoreHome) < n(g.scoreAway);
+  const homeBetter = n(g.homeRank) < n(g.awayRank) || n(g.homePower) > n(g.awayPower);
+  const statsReal = !!g.statsReal;
+  const totalShots = n(g.shotsHome)+n(g.shotsAway);
+  const totalOn = n(g.onTargetHome)+n(g.onTargetAway);
+  const totalCorners = n(g.cornersHome)+n(g.cornersAway);
+  const totalXg = n(g.xgHome)+n(g.xgAway);
+  const minorLeague = isMinorLeague(g.league);
+
+  let probGol=0, btts=0, rank=0, risk=0, blocked=false, reasons=[];
+
+  if(!homeLosing){ blocked=true; reasons.push('mandante não está perdendo'); }
+  if(!homeBetter){ blocked=true; reasons.push('mandante não é melhor'); }
+  if(n(g.scoreHome) > 0 && n(g.scoreAway) > 0){ blocked=true; reasons.push('BTTS já bateu'); }
+
+  if(n(g.homePower) < 60){ blocked=true; reasons.push('mandante fraco'); risk += 18; }
+  if(n(g.homeRank) > 14){ blocked=true; reasons.push('mandante fora do corte'); risk += 14; }
+
+  const pressureIndex = clamp(Math.round(n(g.onTargetHome)*2.5 + n(g.attacksHome)/10 + n(g.cornersHome)*1.5), 0, 100);
+  const bothPressure = clamp(Math.round(n(g.onTargetAway)*2 + n(g.attacksAway)/12 + n(g.cornersAway)), 0, 100);
+  const deadGame = (n(g.minute)>55 && totalOn<=4) || (n(g.minute)>65 && totalShots<=16) || (n(g.minute)>70 && totalCorners<=5);
+
+  if(deadGame){ blocked=true; reasons.push('jogo morto'); risk += 18; }
+
+  if(n(g.minute) < 30){ blocked=true; reasons.push('cedo demais'); risk += 14; }
+  else if(n(g.minute) <= 60){ rank += 14; reasons.push('janela forte'); }
+  else if(n(g.minute) <= 70){ rank += 8; reasons.push('janela boa'); }
+  else if(n(g.minute) > 75){ rank -= 10; risk += 10; reasons.push('janela final'); }
+
+  if(statsReal){
+    if(pressureIndex >= 35){ probGol += 34; reasons.push('pressão real'); }
+    else if(pressureIndex >= 28){ probGol += 18; reasons.push('pressão moderada'); }
+    else { risk += 14; reasons.push('pressão baixa'); }
+
+    if(totalShots>=20){ probGol+=12; reasons.push('jogo aberto'); }
+    if(totalOn>=6){ probGol+=14; reasons.push('finalizações vivas'); }
+    if(n(g.onTargetHome)>=4 && n(g.onTargetAway)>=2){ probGol+=12; btts+=18; reasons.push('dois lados vivos'); }
+    if(totalXg>=1.6){ probGol+=16; reasons.push('xG bom'); }
+    if(totalCorners>=7){ probGol+=6; reasons.push('escanteios altos'); }
+    if(n(g.bigChancesHome)+n(g.bigChancesAway)>=2){ probGol+=8; reasons.push('chances claras'); }
+
+    if(n(g.onTargetHome)>=4) btts+=18;
+    if(n(g.onTargetAway)>=2) btts+=16;
+    if(n(g.xgHome)>=0.8) btts+=12;
+    if(n(g.xgAway)>=0.5) btts+=12;
+
+    if(pressureIndex < 28 && totalOn < 5){ blocked=true; reasons.push('sem pressão suficiente'); risk += 16; }
+  } else {
+    probGol += totalShots>=18 ? 10 : 4;
+    probGol += totalOn>=5 ? 10 : 3;
+    btts += n(g.onTargetHome)>=3 ? 10 : 4;
+    btts += n(g.onTargetAway)>=2 ? 8 : 2;
+    rank += n(g.minute)>=30 && n(g.minute)<=70 ? 8 : 3;
+    risk += 10;
+    reasons.push('fallback ESPN conservador');
+  }
+
+  if(n(g.homePower)>n(g.awayPower)) rank+=10;
+  if(n(g.homeRank)<n(g.awayRank)) rank+=8;
+  if(n(g.possessionHome)>=53) rank+=5;
+
+  if(minorLeague){ rank+=10; btts+=8; reasons.push('liga escondida'); }
+
+  if(g.historyKnown){
+    if(n(g.homeScored5)>=3) rank+=6;
+    else risk += 10;
+    if(n(g.awayScored5)>=2) rank+=4;
+    else risk += 8;
+    if(n(g.homeBtts5)>=2) btts+=7;
+    else risk += 6;
+    if(n(g.awayBtts5)>=2) btts+=7;
+    else risk += 6;
+  } else {
+    reasons.push('histórico indisponível');
+    risk += 5;
+  }
+
+  probGol=clamp(Math.round(probGol),0,100);
+  btts=clamp(Math.round(btts),0,100);
+  rank=clamp(Math.round(rank + probGol*0.35 + btts*0.35),0,100);
+  const valueScore = clamp(Math.round(rank + probGol + btts - risk), 0, 200);
+
+  let signal='OBSERVAR';
+  if(blocked) signal='BLOQUEADO';
+  else if(statsReal && valueScore>=150 && rank>=84 && probGol>=76 && btts>=72) signal='ELITE';
+  else if(valueScore>=125 && rank>=72 && probGol>=62 && btts>=58) signal='BOA';
+  else signal='OBSERVAR';
+
+  const confidence = statsReal ? (pressureIndex >= 35 ? (g.historyKnown ? 'ALTA' : 'MÉDIA') : 'BAIXA') : 'BAIXA';
+  const oddHidden = !blocked && n(g.oddBtts)>=1.95 && n(g.oddBtts)<=2.40;
+
+  return {...g, homeLosing, homeBetter, statsReal, minorLeague, pressureIndex, bothPressure, deadGame, probGol, btts, rank, risk, valueScore, signal, confidence, oddHidden, reasons};
+}
+
+function ok(g){
+  const q=$('search').value.trim().toLowerCase();
+  if(q && !(g.league+' '+g.home+' '+g.away).toLowerCase().includes(q)) return false;
+  if(!minuteOK(n(g.minute), $('minutes').value)) return false;
+  if($('grade').value!=='all' && g.signal!==$('grade').value) return false;
+  if($('minorOnly').value==='minor' && !g.minorLeague) return false;
+  return true;
+}
+
+function draw(){
+  let list = games.map(analyze).filter(ok);
+  list.sort((a,b)=>{
+    if($('sort').value==='league') return a.league.localeCompare(b.league);
+    if($('sort').value==='minute') return b.minute-a.minute;
+    if($('sort').value==='rank') return b.rank-a.rank;
+    if($('sort').value==='minor') return (b.minorLeague===true)-(a.minorLeague===true) || (b.valueScore-a.valueScore);
+    return b.valueScore-a.valueScore;
+  });
+
+  $('mTotal').textContent=list.length;
+  $('mElite').textContent=list.filter(g=>g.signal==='ELITE').length;
+  $('mBoa').textContent=list.filter(g=>g.signal==='BOA').length;
+  $('mObs').textContent=list.filter(g=>g.signal==='OBSERVAR').length;
+  $('mBlock').textContent=list.filter(g=>g.signal==='BLOQUEADO').length;
+  $('mMinor').textContent=list.filter(g=>g.minorLeague).length;
+  $('mReal').textContent=list.filter(g=>g.statsReal).length;
+  $('mValue').textContent=list.filter(g=>g.valueScore>=125).length;
+
+  if(list.some(g=>g.signal==='ELITE')) beep('green');
+  else if(list.some(g=>g.signal==='BOA')) beep('pre');
+
+  $('cards').innerHTML=list.length?list.map(g=>`
+    <div class="card">
+      <div style="display:flex;justify-content:space-between"><b>${g.league}</b><span class="pill">${g.minute}'</span></div>
+      <div style="font-size:22px;font-weight:900;margin:8px 0">${g.home} x ${g.away}</div>
+      <div>
+        ${['Placar '+g.scoreHome+'-'+g.scoreAway,'Chutes '+n(g.shotsHome)+'-'+n(g.shotsAway),'No gol '+n(g.onTargetHome)+'-'+n(g.onTargetAway),'Escanteios '+n(g.cornersHome)+'-'+n(g.cornersAway),'Ataques '+n(g.attacksHome)+'-'+n(g.attacksAway),'Prob. gol '+g.probGol+'/100','BTTS '+g.btts+'/100','Ranking '+g.rank+'/100'].map(x=>`<span class="pill">${x}</span>`).join('')}
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="card" style="margin:0">
+          <div class="small">Entrada confirmada</div>
+          <div style="font-size:24px;font-weight:900">${g.valueScore}/200</div>
+          <div><span class="badge ${badgeClass(g.signal)}">${g.signal}</span> <span class="pill">BTTS</span>${g.oddHidden?'<span class="pill by">ODD ESCONDIDA</span>':''}${g.minorLeague?'<span class="pill by">LIGA ESCONDIDA</span>':''}</div>
+          <div class="small" style="margin-top:8px">Odd alvo ${Number(g.oddBtts||0).toFixed(2)}</div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="small">Leitura do cenário</div>
+          <div style="font-size:24px;font-weight:900">${g.deadGame?'MORTO':(g.statsReal?'REAL':'CONSERVADOR')}</div>
+          <div><span class="pill">Confiança ${g.confidence}</span><span class="pill">Casa melhor perdendo: ${g.homeLosing&&g.homeBetter?'SIM':'NÃO'}</span></div>
+          <div class="small" style="margin-top:8px">Pressão real ${g.pressureIndex}/100 • Pressão rival ${g.bothPressure}/100 • Risco ${g.risk}/100</div>
+        </div>
+      </div>
+      <div class="small" style="margin-top:8px">${g.reasons.join(' • ')}</div>
+    </div>`).join(''):'<div class="card">Nenhuma entrada passou no filtro atual.</div>';
+}
+
+async function loadLive(){
+  try{
+    const r = await fetch('/api/live',{cache:'no-store'});
+    const d = await r.json();
+    games = Array.isArray(d.games) ? d.games : [];
+    $('last').textContent='Última atualização: '+new Date().toLocaleString('pt-BR');
+    $('mode').innerHTML='<b>Modo ativo: '+(d.source||'live')+'</b>';
+    $('notice').textContent=d.notice||'';
+    draw();
+  }catch(e){
+    $('notice').textContent='Erro ao buscar jogos.';
+    games=[];
+    draw();
+  }
+}
+$('refresh').onclick=loadLive;
+$('auto').onclick=()=>{auto=!auto;localStorage.setItem(CFG.auto, auto?'on':'off');$('auto').textContent=auto?'Auto atualização: LIGADA':'Auto atualização: DESLIGADA';};
+$('sound').onclick=()=>{sound=!sound; localStorage.setItem(CFG.sound,sound?'on':'off'); $('sound').textContent=sound?'Alerta sonoro: ALTO':'Alerta sonoro: desligado';}
+$('clear').onclick=()=>{$('search').value='';$('grade').value='all';$('minutes').value='all';$('sort').value='value';$('minorOnly').value='all';draw();}
+['search','grade','minutes','sort','minorOnly'].forEach(id=>$(id).oninput=draw);
+$('auto').textContent=auto?'Auto atualização: LIGADA':'Auto atualização: DESLIGADA';
+loadLive();
+setInterval(()=>{ if(auto) loadLive(); }, CFG.refresh);
+</script>
+</div></body></html>
